@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Angry Birds: Rebuilt</title>
+    <link id="dynamic-favicon" rel="icon" type="image/webp" href="AngryBirds_Classic_GameIcon_Vector_2.webp">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        @font-face {
+            font-family: 'AngryBirdsFont';
+            src: url('FEASFBRG.ttf') format('truetype');
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        
+        body, html {
+            width: 100%; height: 100%; overflow: hidden;
+            background-color: #000;
+            font-family: 'AngryBirdsFont', 'Impact', 'Arial Black', sans-serif;
+        }
+
+        #game-wrapper {
+            position: relative; width: 100vw; height: 100vh;
+            background: url('BACKGROUNDS_GE_1.webp') no-repeat center center;
+            background-size: cover;
+            transition: background 0.5s ease;
+            overflow: hidden;
+        }
+
+        #game-wrapper.in-game {
+            background: url('bg.png') repeat-x bottom left;
+            background-size: auto 100%;
+        }
+
+        #ground-overlay {
+            position: absolute; bottom: 0; left: 0;
+            width: 200%; height: 120px;
+            background: url('ground.png') repeat-x;
+            background-size: contain;
+            z-index: 40;
+            display: none;
+        }
+
+        .overlay-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100;
+        }
+
+        /* Splash Screen specific styles */
+        #splash-layer { background-color: #000; z-index: 200; cursor: pointer; }
+        #splash-layer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .pulse-text { 
+            position: absolute; bottom: 40px; color: white; 
+            font-size: 2rem; letter-spacing: 2px;
+            animation: pulse 1.5s infinite; 
+            text-shadow: 2px 2px 0px #000;
+        }
+        @keyframes pulse {
+            0% { opacity: 0.3; }
+            50% { opacity: 1; }
+            100% { opacity: 0.3; }
+        }
+
+        #ui-layer { display: none; } /* Hidden until splash is clicked */
+        #settings-layer, #result-layer { display: none; background: rgba(0,0,0,0.85); }
+
+        .btn {
+            background-color: #8cc63f; color: white;
+            font-family: 'AngryBirdsFont', 'Impact', 'Arial Black', sans-serif;
+            border: 6px solid #fff; border-radius: 30px;
+            cursor: pointer; box-shadow: 0px 10px 0px #5c8a29;
+            text-shadow: 3px 3px 0px #000; margin: 10px;
+            transition: transform 0.1s; text-transform: uppercase;
+        }
+
+        .btn:active { transform: translateY(5px); box-shadow: 0px 5px 0px #5c8a29; }
+        #play-btn { font-size: 4rem; padding: 15px 60px; }
+        
+        .panel-card {
+            background: #f0f0f0; padding: 40px; border-radius: 40px; 
+            border: 8px solid #5c8a29; width: 90%; max-width: 600px; text-align: center;
+        }
+
+        .option-group { margin: 20px 0; padding: 15px; background: #ddd; border-radius: 20px; }
+        .preview-img { width: 60px; height: 60px; object-fit: contain; display: block; margin: 5px auto; }
+        .toggle-row { display: flex; justify-content: space-around; align-items: flex-end; }
+        .selectable { cursor: pointer; border: 4px solid transparent; padding: 10px; border-radius: 15px; }
+        .selectable.active { border-color: #8cc63f; background: #fff; }
+
+        #result-title { font-size: 4rem; margin-bottom: 20px; color: #333; }
+
+        canvas { position: absolute; top: 0; left: 0; display: block; z-index: 50; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <div id="ground-overlay"></div>
+    
+    <div id="splash-layer" class="overlay-layer">
+        <img src="02232026.png" alt="Rovio Splash Screen">
+        <div class="pulse-text">CLICK TO CONTINUE</div>
+    </div>
+
+    <div id="ui-layer" class="overlay-layer">
+        <img src="logo1.png" alt="Logo" style="width:70%; max-width:500px; margin-bottom:20px;">
+        <button id="play-btn" class="btn">PLAY</button>
+        <button id="settings-trigger" class="btn" style="font-size: 1.5rem; background:#fbb03b; box-shadow:0 8px 0 #c78a2e;">SETTINGS</button>
+    </div>
+
+    <div id="settings-layer" class="overlay-layer">
+        <div class="panel-card">
+            <h2 style="font-size: 2.5rem; color: #333;">SETTINGS</h2>
+            <div class="option-group">
+                <p>PIG STYLE</p>
+                <div class="toggle-row">
+                    <div class="selectable active" id="opt-pre" onclick="setPig('pre')">
+                        <img src="Pig_29.webp" class="preview-img"><span>PRE-CHROME</span>
+                    </div>
+                    <div class="selectable" id="opt-chrome" onclick="setPig('chrome')">
+                        <img src="8506b7492b6bc594c521b3bd5cd88148.webp" class="preview-img"><span>CHROME</span>
+                    </div>
+                </div>
+            </div>
+            <div class="option-group">
+                <p>GAME ICON</p>
+                <div class="toggle-row">
+                    <div class="selectable active" id="ico-classic" onclick="setIcon('classic')">
+                        <img src="AngryBirds_Classic_GameIcon_Vector_2.webp" class="preview-img"><span>CLASSIC</span>
+                    </div>
+                    <div class="selectable" id="ico-modern" onclick="setIcon('modern')">
+                        <img src="AB_ICON_29.webp" class="preview-img"><span>2013+</span>
+                    </div>
+                </div>
+            </div>
+            <button class="btn" onclick="toggleSettings()" style="background:#ec1c24; box-shadow:0 8px 0 #ab141a; padding: 10px 30px;">CLOSE</button>
+        </div>
+    </div>
+
+    <div id="result-layer" class="overlay-layer">
+        <div class="panel-card">
+            <h2 id="result-title">LEVEL CLEAR!</h2>
+            <button id="next-btn" class="btn" style="font-size: 2.5rem; padding: 15px 40px;">NEXT LEVEL</button>
+            <button id="retry-btn" class="btn" style="font-size: 1.5rem; background:#fbb03b; box-shadow:0 8px 0 #c78a2e; padding: 10px 30px;">RETRY</button>
+        </div>
+    </div>
+</div>
+
+<audio id="snd-theme" src="Main Theme.mp3" loop></audio>
+<audio id="snd-start" src="Level Start Military A1.mp3"></audio>
+<audio id="snd-fly-red" src="Bird 01 Flying.mp3"></audio>
+<audio id="snd-fly-blue" src="Bird 02 Flying.mp3"></audio>
+<audio id="snd-clear" src="Level Clear Military A1.mp3"></audio>
+<audio id="snd-fail" src="Level Failed Piglets A1.mp3"></audio>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Events, Vector, Body } = Matter;
+
+let engine, render, runner;
+let activeBirds = []; 
+let pigs = [];
+let gameState = 'SPLASH'; // Starts at SPLASH screen now
+let isFired = false;
+let isDragging = false;
+let hasSplit = false; 
+
+let currentLevelIndex = 0;
+let birdsRemaining = 3;
+let currentBirdType = 'red';
+
+// SETTINGS: Pigs & Birds scale tuning
+let pigConfig = { texture: 'Pig_29.webp', scale: 0.15 }; 
+const RED_RADIUS = 22;
+const BLUE_RADIUS = 18; 
+const PIG_RADIUS = 25;
+const anchor = { x: 250, y: 0 };
+const LAUNCH_POWER = 0.22; 
+
+const audio = {
+    theme: document.getElementById('snd-theme'),
+    start: document.getElementById('snd-start'),
+    redFly: document.getElementById('snd-fly-red'),
+    blueFly: document.getElementById('snd-fly-blue'),
+    clear: document.getElementById('snd-clear'),
+    fail: document.getElementById('snd-fail')
+};
+
+// Handle Splash Screen Click
+document.getElementById('splash-layer').onclick = () => {
+    document.getElementById('splash-layer').style.display = 'none';
+    document.getElementById('ui-layer').style.display = 'flex';
+    gameState = 'MENU';
+    audio.theme.play().catch(e => console.log("Audio play blocked by browser:", e));
+};
+
+function toggleSettings() {
+    const s = document.getElementById('settings-layer').style;
+    s.display = (s.display === 'flex') ? 'none' : 'flex';
+}
+document.getElementById('settings-trigger').onclick = toggleSettings;
+
+function setPig(style) {
+    document.getElementById('opt-pre').classList.remove('active');
+    document.getElementById('opt-chrome').classList.remove('active');
+    
+    if (style === 'chrome') {
+        pigConfig.texture = '8506b7492b6bc594c521b3bd5cd88148.webp';
+        pigConfig.scale = 0.20; 
+        document.getElementById('opt-chrome').classList.add('active');
+    } else {
+        pigConfig.texture = 'Pig_29.webp';
+        pigConfig.scale = 0.15; 
+        document.getElementById('opt-pre').classList.add('active');
+    }
+}
+
+function setIcon(era) {
+    document.getElementById('ico-classic').classList.remove('active');
+    document.getElementById('ico-modern').classList.remove('active');
+    const fav = document.getElementById('dynamic-favicon');
+    fav.href = (era === 'modern') ? 'AB_ICON_29.webp' : 'AngryBirds_Classic_GameIcon_Vector_2.webp';
+    document.getElementById('ico-' + (era === 'modern' ? 'modern' : 'classic')).classList.add('active');
+}
+
+function showResult(isWin) {
+    gameState = 'RESULT';
+    document.getElementById('result-layer').style.display = 'flex';
+    const title = document.getElementById('result-title');
+    const nextBtn = document.getElementById('next-btn');
+
+    if (isWin) {
+        title.innerText = "LEVEL CLEARED!";
+        title.style.color = "#5c8a29";
+        nextBtn.style.display = 'inline-block';
+        audio.clear.play();
+    } else {
+        title.innerText = "LEVEL FAILED!";
+        title.style.color = "#ec1c24";
+        nextBtn.style.display = 'none'; 
+        audio.fail.play();
+    }
+}
+
+document.getElementById('next-btn').onclick = () => {
+    document.getElementById('result-layer').style.display = 'none';
+    currentLevelIndex++;
+    generateLevel();
+};
+
+document.getElementById('retry-btn').onclick = () => {
+    document.getElementById('result-layer').style.display = 'none';
+    generateLevel(); 
+};
+
+function initGame() {
+    anchor.y = window.innerHeight - 180;
+    engine = Engine.create();
+    render = Render.create({
+        element: document.getElementById('game-wrapper'),
+        engine: engine,
+        options: { width: window.innerWidth, height: window.innerHeight, wireframes: false, background: 'transparent' }
+    });
+    Render.run(render);
+    Runner.run(Runner.create(), engine);
+
+    const ground = Bodies.rectangle(window.innerWidth / 2, window.innerHeight - 40, window.innerWidth, 80, { 
+        isStatic: true, render: { visible: false } 
+    });
+    Composite.add(engine.world, ground);
+
+    window.addEventListener('mousedown', (e) => {
+        if (gameState !== 'PLAYING') return;
+        if (isFired && currentBirdType === 'blue' && !hasSplit) {
+            splitBlue();
+            return;
+        }
+        if (!isFired && activeBirds[0]) {
+            if (Vector.magnitude(Vector.sub({x: e.clientX, y: e.clientY}, activeBirds[0].position)) < 60) isDragging = true;
+        }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (isDragging && !isFired && activeBirds[0]) {
+            const dist = Vector.sub({x: e.clientX, y: e.clientY}, anchor);
+            const mag = Math.min(Vector.magnitude(dist), 140);
+            const pos = Vector.add(anchor, Vector.mult(Vector.normalise(dist), mag));
+            Body.setPosition(activeBirds[0], pos);
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (isDragging && activeBirds[0]) {
+            isDragging = false;
+            const diff = Vector.sub(anchor, activeBirds[0].position);
+            if (Vector.magnitude(diff) > 20) {
+                isFired = true;
+                birdsRemaining--;
+                hasSplit = false;
+                if (currentBirdType === 'red') audio.redFly.play();
+                else audio.blueFly.play();
+                Body.setStatic(activeBirds[0], false);
+                Body.setVelocity(activeBirds[0], { x: diff.x * LAUNCH_POWER, y: diff.y * LAUNCH_POWER });
+            } else {
+                Body.setPosition(activeBirds[0], anchor);
+            }
+        }
+    });
+
+    Events.on(render, 'afterRender', drawSlingshot);
+    Events.on(engine, 'afterUpdate', gameLoop);
+}
+
+function splitBlue() {
+    hasSplit = true;
+    const mainBird = activeBirds[0];
+    const vel = mainBird.velocity;
+    const pos = mainBird.position;
+
+    const createMiniBlue = (angleOffset) => {
+        const b = Bodies.circle(pos.x, pos.y, BLUE_RADIUS, {
+            density: 0.005,
+            render: { sprite: { texture: 'Blue_Bird.webp', xScale: 0.15, yScale: 0.15 } }
+        });
+        Body.setVelocity(b, Vector.rotate(vel, angleOffset));
+        return b;
+    };
+
+    const b1 = createMiniBlue(0.15);
+    const b2 = createMiniBlue(-0.15);
+    activeBirds.push(b1, b2);
+    Composite.add(engine.world, [b1, b2]);
+}
+
+function drawSlingshot() {
+    if (gameState !== 'PLAYING' || !activeBirds[0] || isFired) return;
+    const ctx = render.context;
+    ctx.beginPath();
+    ctx.strokeStyle = "#301608"; ctx.lineWidth = 10;
+    ctx.moveTo(anchor.x, anchor.y); ctx.lineTo(activeBirds[0].position.x, activeBirds[0].position.y);
+    ctx.stroke();
+
+    if (isDragging) {
+        const diff = Vector.sub(anchor, activeBirds[0].position);
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
+        for (let i = 1; i < 15; i++) {
+            const t = i * 2.2;
+            const px = activeBirds[0].position.x + (diff.x * LAUNCH_POWER) * t;
+            const py = activeBirds[0].position.y + (diff.y * LAUNCH_POWER) * t + 0.5 * (engine.world.gravity.y * engine.world.gravity.scale) * t * t;
+            ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
+        }
+    }
+}
+
+function spawnBird() {
+    activeBirds.forEach(b => Composite.remove(engine.world, b));
+    activeBirds = [];
+    currentBirdType = (birdsRemaining % 2 === 0) ? 'blue' : 'red';
+    const b = Bodies.circle(anchor.x, anchor.y, (currentBirdType === 'red' ? RED_RADIUS : BLUE_RADIUS), {
+        density: 0.01, isStatic: true,
+        render: { sprite: { 
+            texture: (currentBirdType === 'red' ? '83035_-_Copie_29.webp' : 'Blue_Bird.webp'), 
+            xScale: 0.15, yScale: 0.15
+        } }
+    });
+    activeBirds.push(b);
+    Composite.add(engine.world, b);
+}
+
+function createBlock(x, y, w, h, material) {
+    let opts = { density: 0.002, friction: 0.5, render: { fillStyle: '#b5651d' } };
+    if (material === 'ice') opts = { density: 0.001, friction: 0.1, render: { fillStyle: 'rgba(160, 230, 255, 0.7)' } };
+    if (material === 'stone') opts = { density: 0.006, friction: 0.8, render: { fillStyle: '#888c8d' } };
+    return Bodies.rectangle(x, y, w, h, opts);
+}
+
+function addPig(x, y) {
+    const p = Bodies.circle(x, y, PIG_RADIUS, { render: { sprite: { texture: pigConfig.texture, xScale: pigConfig.scale, yScale: pigConfig.scale } } });
+    pigs.push(p);
+    Composite.add(engine.world, p);
+}
+
+function generateLevel() {
+    gameState = 'PREPARING';
+    isFired = false;
+    birdsRemaining = 3;
+    Composite.allBodies(engine.world).forEach(b => { if(!b.isStatic) Composite.remove(engine.world, b); });
+    spawnBird();
+    pigs = [];
+    const base = window.innerHeight - 80; const cx = window.innerWidth - 300;
+
+    if (currentLevelIndex % 3 === 0) {
+        Composite.add(engine.world, [createBlock(cx-80, base-50, 20, 100, 'wood'), createBlock(cx+80, base-50, 20, 100, 'wood'), createBlock(cx, base-110, 200, 20, 'ice')]);
+        addPig(cx, base-30);
+    } else if (currentLevelIndex % 3 === 1) {
+        Composite.add(engine.world, [createBlock(cx-100, base-40, 40, 80, 'stone'), createBlock(cx+100, base-40, 40, 80, 'stone'), createBlock(cx, base-90, 260, 20, 'wood')]);
+        addPig(cx, base-40); addPig(cx, base-130);
+    } else {
+        Composite.add(engine.world, [createBlock(cx-120, base-60, 30, 120, 'stone'), createBlock(cx+120, base-60, 30, 120, 'stone'), createBlock(cx, base-130, 240, 20, 'wood')]);
+        addPig(cx, base-160);
+    }
+    audio.start.play();
+    gameState = 'PLAYING';
+}
+
+function gameLoop() {
+    if (gameState !== 'PLAYING') return;
+    pigs = pigs.filter(p => {
+        if (p.position.y > window.innerHeight || p.speed > 8) { Composite.remove(engine.world, p); return false; }
+        return true;
+    });
+
+    if (isFired) {
+        const allSettled = activeBirds.every(b => (b.speed < 0.25 && b.position.x > anchor.x + 50) || (b.position.y > window.innerHeight + 100 || b.position.x > window.innerWidth + 100 || b.position.x < -100));
+        if (pigs.length === 0) {
+            gameState = 'WAITING'; setTimeout(() => showResult(true), 1000);
+        } else if (allSettled) {
+            if (birdsRemaining === 0) { gameState = 'WAITING'; setTimeout(() => showResult(false), 1000); }
+            else { isFired = false; setTimeout(spawnBird, 800); }
+        }
+    }
+}
+
+document.getElementById('play-btn').onclick = () => {
+    audio.theme.pause(); audio.theme.currentTime = 0;
+    document.getElementById('ui-layer').style.display = 'none';
+    const wrapper = document.getElementById('game-wrapper');
+    wrapper.classList.add('in-game');
+    document.getElementById('ground-overlay').style.display = 'block';
+    if (!engine) initGame();
+    generateLevel();
+};
+</script>
+</body>
+</html>
